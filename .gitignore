@@ -1,0 +1,3 @@
+.env
+# The hub's data when run on a Mac, where CONFIG_ROOT is unset
+appdata/

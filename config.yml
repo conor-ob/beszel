@@ -1,0 +1,7 @@
+# The servers the hub watches, synced into its database on every start. A
+# server missing from here is deleted from the hub, with its history.
+# Beszel reads this name, config.yml, from its data folder.
+systems:
+  # The server the hub runs on, through the agent's socket in compose.yaml.
+  - name: homelab
+    host: /beszel_socket/beszel.sock
