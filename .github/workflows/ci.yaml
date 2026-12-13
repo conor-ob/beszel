@@ -31,11 +31,11 @@ env:
 # Every job must be listed in the gate job's needs:, or it can fail and the PR
 # still merges
 jobs:
-  # One repo-specific job rather than the template's per-file matrix: there's
-  # one compose file, and the pull proves every pinned tag has an amd64 build,
-  # which config can't
+  # The one compose file, as a job of its own rather than a matrix over
+  # compose files, since there's only one. The pull proves every pinned tag
+  # has an amd64 build, which config can't
   compose:
-    name: 🐙 Compose
+    name: 🐙 Compose (compose.yaml)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

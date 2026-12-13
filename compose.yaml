@@ -69,7 +69,7 @@ services:
       - agent:/var/lib/beszel-agent
       - socket:/beszel_socket
       # Read-only, for each container's CPU, memory and network. The Docker API
-      # is root in all but name even read-only (homelab's Beszel ADR).
+      # is root in all but name even read-only (homelab ADR-0029).
       - /var/run/docker.sock:/var/run/docker.sock:ro
     healthcheck:
       # The image's own check: the agent is running, not that the hub is connected.
