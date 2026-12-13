@@ -12,7 +12,9 @@ agent (host network, reads the host and Docker)
 | Service | Image | What it does |
 | --- | --- | --- |
 | `hub` | `henrygd/beszel` | The dashboard. It keeps the history and connects to the agent. |
-| `agent` | `henrygd/beszel-agent` | Reads the host's stats, and each container's through the read-only Docker socket |
+| `agent` | `henrygd/beszel-agent-intel` | Reads the host's stats, the iGPU's use through `intel_gpu_top`, and each container's stats through the read-only Docker socket |
+
+The iGPU's chart shows Quick Sync at work, such as Plex's hardware transcodes. The server's iGPU is on the `i915` driver, so the agent reads it with `intel_gpu_top`. That needs the card device and `CAP_PERFMON`, and Compose gives the agent both.
 
 The hub connects to the agent over SSH through a unix socket the two share, so the agent listens on no port. The hub's port is bound to `127.0.0.1`, and nothing listens on the LAN.
 
@@ -48,9 +50,9 @@ To run Compose by hand, do it as root in the deploy clone: `cd /srv/stacks/besze
 
 The agent's own state is in a named volume, which a rebuild can lose: the agent rebuilds it.
 
-## Running on a Mac
+## Running elsewhere
 
-Make the shared network once, then a `.env` with a throwaway key and user. Docker Desktop's host network isn't the Mac's, so the stats are the Linux VM's.
+The agent needs an Intel GPU at `/dev/dri/card0`, as the server has, so it runs only on a Linux machine that has one. Docker Desktop's VM on a Mac has none. To run it, make the shared network once, then a `.env` with a throwaway key and user:
 
 ```bash
 docker network create --internal dashboard
@@ -61,8 +63,7 @@ BESZEL_USER_PASSWORD=change-me-please
 BESZEL_HUB_PUBLIC_KEY=$(cat /tmp/beszel-key.pub)
 BESZEL_HUB_PRIVATE_KEY="$(cat /tmp/beszel-key)"
 EOF
-docker compose up -d --wait
-open http://localhost:8090
+docker compose up -d --wait   # then open http://localhost:8090
 ```
 
 The hub's data goes in `./appdata`, which git ignores.
