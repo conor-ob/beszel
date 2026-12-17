@@ -1,0 +1,82 @@
+# Checks that the stack is valid: compose.yaml parses, and every pinned image
+# exists with an amd64 build. It doesn't run the apps, so it can't tell whether
+# a new app version works. A merge to main deploys to the host within a minute
+# (see README "Updating").
+name: ⚡️ CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# PR runs share a group per branch, so a new push cancels the stale run.
+# Each main commit gets its own group, so no main run is ever cancelled:
+# GitHub keeps one waiting run per group and cancels it when another queues,
+# and a cancelled run on main would leave that commit unchecked
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # .env.tpl stands in for the host's .env, which isn't in the repo. Its
+  # op:// references and placeholders are plain strings to compose config.
+  COMPOSE_ENV_FILES: .env.tpl
+
+# Every job must be listed in the gate job's needs:, or it can fail and the PR
+# still merges
+jobs:
+  # The one compose file, as a job of its own rather than a matrix over
+  # compose files, since there's only one. The pull proves every pinned tag
+  # has an amd64 build, which config can't
+  compose:
+    name: 🐙 Compose (compose.yaml)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate the config
+        run: docker compose config --quiet
+
+      # The runner is amd64, so a tag without an amd64 build fails here too.
+      # A registry can reset the connection mid-pull, so a failed pull is
+      # tried up to 3 times. A real failure, such as a missing tag, still fails
+      # on the last try.
+      - name: Pull every image
+        run: |
+          for attempt in 1 2 3; do
+            docker compose pull && exit 0
+            echo "::warning::Pull attempt $attempt failed"
+            [ "$attempt" -lt 3 ] && sleep 15
+          done
+          exit 1
+
+  # The Gate check: the only required status check in protect-main. It runs
+  # even when a job before it failed (a skipped required check counts as
+  # passed), and fails if any needed job failed or was cancelled. A skipped
+  # job counts as fine, so jobs limited to main or to some paths don't block
+  # PRs. always(), not !cancelled(), so a cancelled run leaves it red
+  gate:
+    name: 🚦 Gate
+    needs:
+      - compose
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # always() here too: a step's default success() would skip it on a
+      # cancelled run, and the gate would pass with nothing checked
+      - name: Check results
+        if: ${{ always() }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e 'all(.[]; .result != "failure" and .result != "cancelled")' <<<"$NEEDS" >/dev/null
+        env:
+          NEEDS: ${{ toJSON(needs) }}

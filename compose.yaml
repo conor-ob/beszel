@@ -1,0 +1,91 @@
+# beszel: the homelab server's CPU, memory, disk, network and per-container usage,
+# with history, in one dashboard.
+#
+#   agent (host network) --unix socket--> hub (dashboard on 127.0.0.1:8090)
+#
+# Runs on the Linux host, deployed by conor-ob/homelab on every merge to main
+# (its ADR-0027): `docker compose up -d --wait`, which fails unless every
+# long-running service is healthy, so each one has the image's own healthcheck.
+# Tailscale Serve puts the dashboard on the tailnet; nothing listens on the LAN.
+#
+# Images are pinned to a version tag plus digest so Renovate can bump them.
+# Don't use :latest: Renovate can't update it, and the host would drift from the repo.
+
+name: beszel
+
+services:
+  # ---------- Hub: the dashboard and the history ----------
+  hub:
+    image: henrygd/beszel:0.21.2@sha256:b0be90bd4aee2993fde763032a5098ce4386fba43cfe5031ec017b8d9e8c97a2
+    container_name: beszel
+    environment:
+      # Creates the first user on a hub with no app data. A rebuild restores
+      # the app data, where the user already is.
+      - USER_EMAIL=${BESZEL_USER_EMAIL}
+      - USER_PASSWORD=${BESZEL_USER_PASSWORD}
+      # Every user sees the server, which config.yml adds with no users of its own.
+      - SHARE_ALL_SYSTEMS=true
+      # No container inspect or logs in the dashboard: inspect shows every
+      # container's environment, which holds other stacks' secrets.
+      - CONTAINER_DETAILS=false
+    ports:
+      # Loopback only. Tailscale Serve, set up by the homelab playbook, is the way in.
+      - 127.0.0.1:8090:8090
+    volumes:
+      # The history, the users and the settings (backed up on the host).
+      - ${CONFIG_ROOT:-./appdata}:/beszel_data
+      # The servers to watch, from this repo, so they aren't clicked into the UI.
+      - ./config.yml:/beszel_data/config.yml:ro
+      - socket:/beszel_socket
+    secrets:
+      # The hub's SSH key, which the agent only accepts, from 1Password. The
+      # hub makes one of its own only when this file is missing.
+      - source: hub_key
+        target: /beszel_data/id_ed25519
+        mode: 0400
+    healthcheck:
+      # The image's own check. The URL is inside the container.
+      test: ["CMD", "/beszel", "health", "--url", "http://localhost:8090"]
+      interval: 120s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    restart: unless-stopped
+
+  # ---------- Agent: reads the host and its containers ----------
+  agent:
+    image: henrygd/beszel-agent:0.21.2@sha256:343254226ae57a5cc6f8c23c755b1464730aba2abc7043116a2e222711ec6e1a
+    container_name: beszel-agent
+    # The host's network, so it sees the host's interfaces and traffic.
+    network_mode: host
+    environment:
+      # The hub connects over SSH through this socket, not a port, so the agent
+      # listens on nothing the network can reach.
+      - LISTEN=/beszel_socket/beszel.sock
+      # The hub key's public half: the only key the agent accepts.
+      - KEY=${BESZEL_HUB_PUBLIC_KEY}
+    volumes:
+      - agent:/var/lib/beszel-agent
+      - socket:/beszel_socket
+      # Read-only, for each container's CPU, memory and network. The Docker API
+      # is root in all but name even read-only (homelab ADR-0029).
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      # The image's own check: the agent is running, not that the hub is connected.
+      test: ["CMD", "/agent", "health"]
+      interval: 120s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    restart: unless-stopped
+
+volumes:
+  # The agent's own state, which a rebuild can lose.
+  agent:
+  socket:
+
+secrets:
+  hub_key:
+    environment: BESZEL_HUB_PRIVATE_KEY
