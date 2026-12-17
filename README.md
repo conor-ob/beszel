@@ -13,7 +13,7 @@ agent (host network, reads the host and Docker)
 | `hub` | `henrygd/beszel` | The dashboard. It keeps the history and connects to the agent. |
 | `agent` | `henrygd/beszel-agent` | Reads the host's stats, and each container's through the read-only Docker socket |
 
-The hub connects to the agent over SSH through a unix socket the two share, so the agent listens on no port. The hub's port is bound to `127.0.0.1`, and nothing listens on the LAN.
+The hub connects to the agent over SSH through a unix socket the two share, so the agent listens on no port. The hub's port is bound to `127.0.0.1`, and to `172.17.0.1`, the system Docker's bridge gateway, so containers such as Homarr in [`conor-ob/plex`](https://github.com/conor-ob/plex) reach it as `http://host.docker.internal:8090`. Neither is a LAN address, so nothing listens on the LAN.
 
 Beszel's own alerts stay off. The server's alerts are homelab's ntfy pushes (homelab ADR-0013), and this dashboard is for looking, not for paging.
 

@@ -29,8 +29,12 @@ services:
       # container's environment, which holds other stacks' secrets.
       - CONTAINER_DETAILS=false
     ports:
-      # Loopback only. Tailscale Serve, set up by the homelab playbook, is the way in.
+      # Loopback: Tailscale Serve, set up by the homelab playbook, is the way in for people.
       - 127.0.0.1:8090:8090
+      # The system Docker's bridge gateway, which containers reach as
+      # host.docker.internal (host-gateway), so Homarr in conor-ob/plex can read the hub.
+      # Not a LAN address, and Serve's tailnet socket refuses containers.
+      - 172.17.0.1:8090:8090
     volumes:
       # The history, the users and the settings (backed up on the host).
       - ${CONFIG_ROOT:-./appdata}:/beszel_data
