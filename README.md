@@ -6,6 +6,7 @@
 agent (host network, reads the host and Docker)
   --SSH over a unix socket--> hub (dashboard and history, 127.0.0.1:8090)
   <-- Tailscale Serve, https://<server's Tailscale name>:8443
+  <-- other stacks on the shared network dashboard, http://beszel:8090
 ```
 
 | Service | Image | What it does |
@@ -14,6 +15,8 @@ agent (host network, reads the host and Docker)
 | `agent` | `henrygd/beszel-agent` | Reads the host's stats, and each container's through the read-only Docker socket |
 
 The hub connects to the agent over SSH through a unix socket the two share, so the agent listens on no port. The hub's port is bound to `127.0.0.1`, and nothing listens on the LAN.
+
+A dashboard in another stack, such as Homarr in [`conor-ob/plex`](https://github.com/conor-ob/plex), reads the hub at `http://beszel:8090`. The hub joins the server's shared network `dashboard` with the alias `beszel`, besides its own stack's network. The homelab playbook creates that network before any stack deploys (homelab ADR-0031), and this stack only declares it as `external`. Callers use the alias, never the container name, so renaming the container breaks nothing. The agent doesn't join: it's on the host network and reads nothing from other stacks. Neither the tailnet address nor `host.docker.internal` works from another container: Tailscale Serve only accepts connections from the tailnet, and the hub's port is on the host's loopback.
 
 Beszel's own alerts stay off. The server's alerts are homelab's ntfy pushes (homelab ADR-0013), and this dashboard is for looking, not for paging.
 
@@ -47,9 +50,10 @@ The agent's own state is in a named volume, which a rebuild can lose: the agent 
 
 ## Running on a Mac
 
-Make a `.env` with a throwaway key and user. Docker Desktop's host network isn't the Mac's, so the stats are the Linux VM's.
+Make the shared network once, then a `.env` with a throwaway key and user. Docker Desktop's host network isn't the Mac's, so the stats are the Linux VM's.
 
 ```bash
+docker network create --internal dashboard
 ssh-keygen -t ed25519 -N '' -C '' -f /tmp/beszel-key
 cat > .env <<EOF
 BESZEL_USER_EMAIL=me@example.com
